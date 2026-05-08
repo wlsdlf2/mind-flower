@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Camera,
@@ -13,7 +13,7 @@ import {
   Flower2,
   Loader2,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 
 interface LocalLetter {
@@ -23,8 +23,9 @@ interface LocalLetter {
 }
 
 interface PhotoItem {
-  file: File;
-  url: string;
+  file?: File;       // only for newly added photos
+  url: string;       // preview URL (object URL for new, Supabase URL for existing)
+  memoryId?: string; // Supabase memory.id for existing photos
 }
 
 const STEPS = [
@@ -35,36 +36,86 @@ const STEPS = [
 
 export default function CreateGift() {
   const navigate = useNavigate();
+  const { id: editGiftId } = useParams<{ id: string }>();
+  const isEditMode = Boolean(editGiftId);
+
   const [currentStep, setCurrentStep] = useState(1);
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [letters, setLetters] = useState<LocalLetter[]>([]);
   const [activeLetterId, setActiveLetterId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [deletedMemoryIds, setDeletedMemoryIds] = useState<string[]>([]);
+  const [loadingEdit, setLoadingEdit] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Cleanup object URLs on unmount
   useEffect(() => {
     return () => {
-      photos.forEach(p => URL.revokeObjectURL(p.url));
+      photos.forEach(p => {
+        if (p.file) URL.revokeObjectURL(p.url);
+      });
     };
   }, []);
+
+  // Load existing gift data for edit mode
+  useEffect(() => {
+    if (!isEditMode || !editGiftId || !supabase) return;
+
+    setLoadingEdit(true);
+    const load = async () => {
+      try {
+        const [memoriesRes, lettersRes] = await Promise.all([
+          supabase!.from('memories').select('*').eq('gift_id', editGiftId).order('created_at'),
+          supabase!.from('letters').select('*').eq('gift_id', editGiftId).order('created_at'),
+        ]);
+
+        if (memoriesRes.data) {
+          setPhotos(memoriesRes.data.map(m => ({
+            url: m.image_url,
+            memoryId: m.id,
+          })));
+        }
+
+        if (lettersRes.data && lettersRes.data.length > 0) {
+          const loaded = lettersRes.data.map(l => ({
+            id: l.id,
+            recipient: l.recipient,
+            message: l.message,
+          }));
+          setLetters(loaded);
+          setActiveLetterId(loaded[0].id);
+        }
+      } catch (err) {
+        console.error('편집 데이터 로드 오류:', err);
+      } finally {
+        setLoadingEdit(false);
+      }
+    };
+
+    load();
+  }, [editGiftId, isEditMode]);
 
   const handlePhotoAdd = () => {
     fileInputRef.current?.click();
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+    const files = Array.from(e.target.files ?? []);
     const remaining = 4 - photos.length;
     const toAdd = files.slice(0, remaining);
-    const newPhotos = toAdd.map(file => ({ file, url: URL.createObjectURL(file) }));
+    const newPhotos = toAdd.map((file: File) => ({ file, url: URL.createObjectURL(file as Blob) }));
     setPhotos(prev => [...prev, ...newPhotos]);
     e.target.value = '';
   };
 
   const removePhoto = (index: number) => {
     setPhotos(prev => {
-      URL.revokeObjectURL(prev[index].url);
+      const photo = prev[index];
+      if (photo.file) URL.revokeObjectURL(photo.url);
+      if (photo.memoryId) {
+        setDeletedMemoryIds(ids => [...ids, photo.memoryId!]);
+      }
       return prev.filter((_, i) => i !== index);
     });
   };
@@ -116,24 +167,58 @@ export default function CreateGift() {
       const title = letters[0]?.recipient || '소중한 분께';
       const short_message = letters[0]?.message.slice(0, 50) || '';
 
-      const { data: gift, error: giftError } = await supabase
-        .from('gifts')
-        .insert({ title, short_message, status: 'completed', cover_image: '' })
-        .select()
-        .single();
+      let giftId: string;
 
-      if (giftError) throw giftError;
-      const giftId = gift.id;
+      if (isEditMode && editGiftId) {
+        // Update existing gift
+        const { error: updateError } = await supabase
+          .from('gifts')
+          .update({ title, short_message })
+          .eq('id', editGiftId);
+        if (updateError) throw updateError;
+        giftId = editGiftId;
 
-      if (photos.length > 0) {
+        // Delete removed memories from storage and DB
+        for (const memoryId of deletedMemoryIds) {
+          const { data: memory } = await supabase
+            .from('memories')
+            .select('image_url')
+            .eq('id', memoryId)
+            .single();
+
+          if (memory?.image_url) {
+            const bucketPath = memory.image_url.split('/storage/v1/object/public/gift-photos/')[1];
+            if (bucketPath) {
+              await supabase.storage.from('gift-photos').remove([bucketPath]);
+            }
+          }
+          await supabase.from('memories').delete().eq('id', memoryId);
+        }
+
+        // Delete all existing letters and re-insert
+        await supabase.from('letters').delete().eq('gift_id', giftId);
+      } else {
+        // Create new gift
+        const { data: gift, error: giftError } = await supabase
+          .from('gifts')
+          .insert({ title, short_message, status: 'completed', cover_image: '' })
+          .select()
+          .single();
+        if (giftError) throw giftError;
+        giftId = gift.id;
+      }
+
+      // Upload only newly added photos
+      const newPhotos = photos.filter(p => p.file);
+      if (newPhotos.length > 0) {
         const uploadedUrls: string[] = [];
 
-        for (const photo of photos) {
-          const ext = photo.file.name.split('.').pop();
+        for (const photo of newPhotos) {
+          const ext = photo.file!.name.split('.').pop();
           const filename = `${giftId}/${Date.now()}.${ext}`;
           const { error: uploadError } = await supabase.storage
             .from('gift-photos')
-            .upload(filename, photo.file);
+            .upload(filename, photo.file!);
           if (uploadError) throw uploadError;
 
           const { data: { publicUrl } } = supabase.storage
@@ -167,6 +252,15 @@ export default function CreateGift() {
     }
   };
 
+  if (loadingEdit) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-on-surface-variant">
+        <Loader2 size={40} className="animate-spin text-primary" />
+        <p className="font-bold text-sm tracking-widest uppercase">선물 정보를 불러오는 중...</p>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-6 py-12">
       {/* Hidden file input */}
@@ -178,6 +272,16 @@ export default function CreateGift() {
         className="hidden"
         onChange={handleFileChange}
       />
+
+      {/* Page Title for Edit Mode */}
+      {isEditMode && (
+        <div className="text-center mb-8">
+          <span className="inline-flex items-center gap-2 bg-primary/10 text-primary px-5 py-2 rounded-full font-bold text-sm border border-primary/20">
+            <Edit3 size={16} />
+            선물 수정 중
+          </span>
+        </div>
+      )}
 
       {/* Progress Indicator */}
       <div className="flex justify-center items-center gap-4 md:gap-16 mb-20 overflow-x-auto py-4 hide-scrollbar">
@@ -402,7 +506,7 @@ export default function CreateGift() {
                         </>
                       ) : (
                         <>
-                          {currentStep === 3 ? '완성하기' : '다음으로 넘어가기'}
+                          {currentStep === 3 ? (isEditMode ? '수정 완료' : '완성하기') : '다음으로 넘어가기'}
                           <ChevronRight size={24} />
                         </>
                       )}
@@ -417,10 +521,10 @@ export default function CreateGift() {
                         임시 저장
                       </button>
                       <button
-                        onClick={() => navigate('/')}
+                        onClick={() => navigate(isEditMode && editGiftId ? `/gift/${editGiftId}` : '/')}
                         className="bg-surface-container-high text-on-surface-variant py-4 rounded-full font-bold text-sm tracking-widest hover:bg-surface-container-highest transition-colors"
                       >
-                        작성 취소
+                        {isEditMode ? '수정 취소' : '작성 취소'}
                       </button>
                     </div>
                   </div>

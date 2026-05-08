@@ -60,6 +60,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/create" element={<CreateGift />} />
+            <Route path="/edit/:id" element={<CreateGift />} />
             <Route path="/gift/:id" element={<GiftDetail />} />
           </Routes>
         </main>

@@ -360,7 +360,7 @@ export default function GiftDetail() {
                 <div className="text-center">
                   <h3 className="font-display text-xl font-extrabold text-on-surface">
                     {currentLetter?.recipient
-                      ? `${currentLetter.recipient}께 보내는 편지`
+                      ? `${currentLetter.recipient} 보내는 편지`
                       : '소중한 분께 드리는 편지'}
                   </h3>
                   {!envelopeOpen && (
@@ -458,7 +458,7 @@ export default function GiftDetail() {
               <div className="w-[1px] h-12 bg-outline-variant" />
 
               <button
-                onClick={() => navigate('/create')}
+                onClick={() => navigate(`/edit/${id}`)}
                 className="flex flex-col items-center gap-2 text-on-surface-variant hover:text-primary transition-colors"
               >
                 <div className="bg-surface-container-high p-4 rounded-full">
