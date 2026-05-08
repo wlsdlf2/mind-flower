@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-surface: #fff8f7;
+  --color-surface-dim: #e8d6d4;
+  --color-surface-bright: #fff8f7;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #fff0ef;
+  --color-surface-container: #fdeae8;
+  --color-surface-container-high: #f7e4e2;
+  --color-surface-container-highest: #f1dedd;
+  
+  --color-on-surface: #231919;
+  --color-on-surface-variant: #5a4042;
+  
+  --color-primary: #b60e3d;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #da3054;
+  --color-on-primary-container: #fffbff;
+  
+  --color-secondary: #874f4c;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #ffb7b2;
+  --color-on-secondary-container: #7b4542;
+  
+  --color-outline: #8e6f71;
+  --color-outline-variant: #e2bec0;
+
+  --radius-lg: 2rem;
+  --radius-xl: 3rem;
+  
+  --shadow-kawaii: 0 20px 40px rgba(255, 77, 109, 0.08);
+}
+
+@layer base {
+  body {
+    @apply bg-surface text-on-surface font-sans antialiased;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display tracking-tight;
+  }
+}
+
+.kawaii-shadow {
+  box-shadow: 0 20px 40px rgba(255, 77, 109, 0.08);
+}
+
+.squishy-active:active {
+  transform: scale(0.92);
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes float {
+  0% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+  100% { transform: translateY(0px); }
+}
+
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}

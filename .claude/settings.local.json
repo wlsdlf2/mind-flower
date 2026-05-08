@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc *)",
+      "Bash(node_modules\\\\.bin\\\\tsc --noEmit)",
+      "Bash(npm run *)",
+      "Bash(npm install *)",
+      "Bash(Get-ChildItem -Path \"C:\\\\mind-flower\" -Recurse -Force)",
+      "Bash(Select-Object FullName)",
+      "PowerShell(head *)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\mind-flower\" -Recurse -Directory | Select-Object -ExpandProperty FullName | % { $_.Replace\\(\"C:\\\\mind-flower\\\\\", \"\"\\) } | Sort-Object | Select-Object -First 30)",
+      "Bash(Get-Content \"C:\\\\Users\\\\wlsdl\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\C--mind-flower\\\\1e496641-7194-4f15-bc5b-1aaf6c2ad1f0\\\\tasks\\\\b8trw2dz7.output\")",
+      "Bash(npx vite *)"
+    ]
+  }
+}
